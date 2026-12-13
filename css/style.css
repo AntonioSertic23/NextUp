@@ -4924,6 +4924,56 @@ body.modal-open {
   background: transparent;
 }
 
+.tonight-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.tonight-toggle-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.tonight-toggle-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.tonight-toggle-btn .icon {
+  width: 1.3rem;
+  height: 1.3rem;
+  transform: rotate(180deg);
+  transition: transform 0.25s ease;
+}
+
+/* Minimized: only the title row stays. */
+.tonight-section.is-collapsed .tonight-toggle-btn .icon {
+  transform: rotate(0deg);
+}
+
+.tonight-section.is-collapsed .tonight-body,
+.tonight-section.is-collapsed .tonight-subtitle,
+.tonight-section.is-collapsed .tonight-shuffle-btn {
+  display: none;
+}
+
+.tonight-section.is-collapsed .tonight-header {
+  margin-bottom: 0;
+}
+
 .tonight-header {
   display: flex;
   align-items: center;
@@ -5146,17 +5196,50 @@ body.modal-open {
 }
 
 @media (max-width: 900px) {
+  /* Phones: Tonight is its own panel with three compact poster tiles in
+     a row, so it doesn't read as part of the show list below. */
+  .tonight-section {
+    padding: 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg-sunken);
+  }
+
   .tonight-grid {
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .tonight-card {
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+
+  .tonight-card:hover {
+    background: transparent;
+    box-shadow: none;
   }
 
   .tonight-poster {
-    width: 80px;
+    width: 100%;
+    border-radius: 8px;
+  }
+
+  .tonight-card-meta {
+    justify-content: flex-start;
+    gap: 0.15rem;
+    padding: 0;
   }
 
   .tonight-card-title {
-    font-size: 1rem;
+    font-size: 0.85rem;
+  }
+
+  .tonight-card-ep {
+    font-size: 0.75rem;
   }
 }
 
