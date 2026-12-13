@@ -1,4 +1,5 @@
-import { getSession } from "../stores/userStore.js";
+import { getSession, getUser } from "../stores/userStore.js";
+import { getSupabaseClient } from "../services/supabase.js";
 import { invalidateWatchlistAndStats } from "../services/pageCache.js";
 
 /**
@@ -38,4 +39,32 @@ export async function markEpisodes(showId, episodeIds, markAsWatched) {
   } catch {
     return { success: true, listShow: null };
   }
+}
+
+/**
+ * Sets whether a watched special (season 0 episode) counts in statistics.
+ * Specials never affect progress or Next Up; this only changes stats.
+ * The flag lives on the user's `user_episodes` row, so it resets when the
+ * episode is unmarked.
+ *
+ * @param {string} episodeId - Internal episode UUID.
+ * @param {boolean} countInStats - true to include the special in statistics.
+ * @returns {Promise<void>}
+ */
+export async function setSpecialCountInStats(episodeId, countInStats) {
+  const SUPABASE = await getSupabaseClient();
+  const { id: userId } = getUser();
+
+  const { data, error } = await SUPABASE.from("user_episodes")
+    .update({ count_in_stats: !!countInStats })
+    .eq("user_id", userId)
+    .eq("episode_id", episodeId)
+    .select("episode_id");
+
+  if (error) throw error;
+  if (!data?.length) {
+    throw new Error("Episode is not marked as watched.");
+  }
+
+  invalidateWatchlistAndStats();
 }

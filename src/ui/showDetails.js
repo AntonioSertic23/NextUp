@@ -2,7 +2,7 @@ import { manageCollection, getRelatedShows } from "../api/shows.js";
 import { getDefaultListId } from "../api/watchlist.js";
 import { getShowNote, saveShowNote, deleteShowNote } from "../api/notes.js";
 import { invalidateWatchlistAndStats } from "../services/pageCache.js";
-import { markEpisodes } from "../api/episodes.js";
+import { markEpisodes, setSpecialCountInStats } from "../api/episodes.js";
 import { getEpisodesForBinge } from "../api/tonight.js";
 import { resolveBingeEpisodeIds } from "../utils/tonightAndBinge.js";
 import { hasEpisodeAired } from "../utils/aired.js";
@@ -10,6 +10,8 @@ import {
   attachEpisodeInfoHandler,
   updateMarkButton,
   updateSeasonProgress,
+  setSpecialChipState,
+  EPISODE_MARK_BTN,
 } from "./episodeModal.js";
 import {
   MARK_ICON,
@@ -62,7 +64,27 @@ function computeEpisodeProgress(episode) {
   return { episodeInfo, btnClass, btnIcon, btnAria, btnDisabled };
 }
 
-function renderSeasonEpisodes(episodes) {
+/** Trakt puts specials / bonus episodes in season 0. */
+function isSpecialsSeason(season) {
+  return Number(season?.season_number) === 0;
+}
+
+/**
+ * Toggle for a special: whether it counts in statistics. CSS shows it
+ * only while the episode is marked as watched.
+ */
+function renderSpecialChip(ep) {
+  const on = !!(ep.watched_at && ep.count_in_stats);
+  return `
+            <button
+              type="button"
+              class="special-count-chip${on ? " is-on" : ""}"
+              aria-pressed="${on ? "true" : "false"}"
+              title="${on ? "Counted in statistics — click to exclude" : "Not counted in statistics — click to include"}"
+            >Count in stats</button>`;
+}
+
+function renderSeasonEpisodes(episodes, { specials = false } = {}) {
   return `
       ${episodes
         .map((ep) => {
@@ -75,6 +97,7 @@ function renderSeasonEpisodes(episodes) {
               <p class="episode_title">${escapeHtml(ep.title || "Untitled")}</p>
               <p class="episode_info">${escapeHtml(episodeInfo)}</p>
             </div>
+            ${specials ? renderSpecialChip(ep) : ""}
 
             <button
               type="button"
@@ -93,6 +116,9 @@ function renderSeason(season) {
   const seasonDiv = document.createElement("div");
   seasonDiv.classList.add("season");
   seasonDiv.dataset.seasonId = season.season_number;
+  const specials = isSpecialsSeason(season);
+  if (specials) seasonDiv.classList.add("season--specials");
+  const seasonLabel = specials ? "Specials" : `Season ${season.season_number}`;
 
   const { progressBarPercent, progressText, seasonCompleted } =
     computeSeasonProgress(season.episodes);
@@ -116,7 +142,7 @@ function renderSeason(season) {
           title="${seasonBtnDisabled ? "Season not yet aired" : seasonAria}"
           ${seasonBtnDisabled ? "disabled" : ""}
         >${seasonCompleted ? UNMARK_ICON : MARK_ICON}</button>
-        <p class="season_number">Season ${season.season_number}</p>
+        <p class="season_number"${specials ? ` title="Bonus episodes — they don't affect progress or Next Up, and count in statistics only when you choose"` : ""}>${seasonLabel}</p>
         <div class="progress-container">
           <div class="progress-bar">
             <div class="progress-bar-fill" style="width: ${progressBarPercent}%;"></div>
@@ -129,7 +155,7 @@ function renderSeason(season) {
           </svg>
         </button>
       </div>
-      <div class="episodes">${renderSeasonEpisodes(season.episodes)}</div>
+      <div class="episodes">${renderSeasonEpisodes(episodes, { specials })}</div>
     `;
   return seasonDiv;
 }
@@ -444,17 +470,19 @@ function snapshotSeason(seasonDiv) {
     html: b.innerHTML,
     title: b.getAttribute("title"),
     aria: b.getAttribute("aria-label"),
+    pressed: b.getAttribute("aria-pressed"),
   }));
   const fill = seasonDiv.querySelector(".progress-bar-fill");
   const text = seasonDiv.querySelector(".progress_text");
   const width = fill?.style.width;
   const label = text?.textContent;
   return () => {
-    for (const { b, className, html, title, aria } of buttons) {
+    for (const { b, className, html, title, aria, pressed } of buttons) {
       b.className = className;
       b.innerHTML = html;
       if (title != null) b.setAttribute("title", title);
       if (aria != null) b.setAttribute("aria-label", aria);
+      if (pressed != null) b.setAttribute("aria-pressed", pressed);
     }
     if (fill) fill.style.width = width;
     if (text) text.textContent = label;
@@ -501,7 +529,7 @@ export function renderShowSeasons(container, seasons, showId) {
             const epDiv = seasonsContainer.querySelector(
               `.episode[data-episode-id="${id}"]`,
             );
-            const epBtn = epDiv?.querySelector("button");
+            const epBtn = epDiv?.querySelector(EPISODE_MARK_BTN);
             if (epBtn && epBtn.classList.contains("mark-watched")) {
               updateSeasonProgress(epBtn, true);
             }
@@ -516,8 +544,36 @@ export function renderShowSeasons(container, seasons, showId) {
     });
   });
 
-  seasons.forEach((season) => {
+  // Regular seasons first; specials (season 0) go last.
+  const regularSeasons = seasons.filter((s) => !isSpecialsSeason(s));
+  const specialSeasons = seasons.filter(isSpecialsSeason);
+  [...regularSeasons, ...specialSeasons].forEach((season) => {
     seasonsContainer.appendChild(renderSeason(season));
+  });
+
+  seasonsContainer.querySelectorAll(".special-count-chip").forEach((chip) => {
+    chip.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      const episodeId = chip.closest(".episode")?.dataset.episodeId;
+      if (!episodeId) return;
+
+      const next = chip.getAttribute("aria-pressed") !== "true";
+      chip.disabled = true;
+      setSpecialChipState(chip, next);
+      try {
+        await setSpecialCountInStats(episodeId, next);
+        const ep = seasons
+          .flatMap((s) => s.episodes || [])
+          .find((e) => e.id === episodeId);
+        if (ep) ep.count_in_stats = next;
+      } catch (err) {
+        console.error(err);
+        setSpecialChipState(chip, !next);
+        toastError("Couldn't update statistics for this special.");
+      } finally {
+        chip.disabled = false;
+      }
+    });
   });
 
   seasonsContainer.querySelectorAll(".expand_btn").forEach((btn) => {
@@ -586,7 +642,7 @@ export function renderShowSeasons(container, seasons, showId) {
 
       const episodeIds = Array.from(episodeElements)
         .filter((epEl) => {
-          const epBtn = epEl.querySelector("button");
+          const epBtn = epEl.querySelector(EPISODE_MARK_BTN);
           if (!epBtn || epBtn.disabled) return false;
           return markAsWatched ? epBtn.classList.contains("mark-watched") : true;
         })

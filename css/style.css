@@ -1450,6 +1450,54 @@ main {
   min-width: 0;
 }
 
+/* Specials (Trakt season 0) — set apart from regular seasons. */
+.season--specials {
+  border-style: dashed;
+}
+
+.season--specials .season_number {
+  color: var(--text-soft);
+}
+
+/* "Count in stats" toggle on a special; only shown once it's watched. */
+.special-count-chip {
+  flex-shrink: 0;
+  padding: 0.3rem 0.65rem;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.special-count-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+}
+
+.special-count-chip.is-on {
+  color: var(--text-primary);
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.special-count-chip:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.episode:has(.mark-watched) .special-count-chip {
+  display: none;
+}
+
 .episode_title {
   margin: 0;
   font-size: 0.98rem;

@@ -176,6 +176,7 @@ NextUp uses **Supabase** (PostgreSQL) with Row Level Security (RLS) for data iso
 | `last_watched_at` | TIMESTAMPTZ | When user last watched this show |
 | `image_poster` | TEXT | Poster image URL |
 | `image_fanart` | TEXT | Fanart image URL |
+| `specials_synced` | BOOL | Seasons were saved with specials (season 0) included; `false` triggers a one-time backfill when the show page is opened |
 
 **RLS Policies:**
 - SELECT: public (everyone can read)
@@ -190,7 +191,7 @@ NextUp uses **Supabase** (PostgreSQL) with Row Level Security (RLS) for data iso
 | `id` | UUID PK | Internal ID |
 | `show_id` | UUID FK | Parent show |
 | `trakt_id` | INT UNIQUE | Trakt season ID |
-| `season_number` | INT | Season number |
+| `season_number` | INT | Season number (`0` = Specials / bonus episodes) |
 | `episode_count` | INT | Total episodes in season |
 | `aired_episodes` | INT | Aired episodes in season |
 | `first_aired` | TIMESTAMPTZ | Season premiere date |
@@ -233,6 +234,7 @@ NextUp uses **Supabase** (PostgreSQL) with Row Level Security (RLS) for data iso
 | `user_id` | UUID FK | User who watched |
 | `episode_id` | UUID FK | Episode watched |
 | `watched_at` | TIMESTAMPTZ | When marked as watched |
+| `count_in_stats` | BOOL | Only for specials (season 0): count this watched special in statistics. Default `false`; specials never affect progress or Next Up |
 
 **Constraints:** `UNIQUE(user_id, episode_id)`
 

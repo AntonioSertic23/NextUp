@@ -561,3 +561,15 @@ ALTER TABLE episode_air_notifications ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can read own air notifications"
   ON episode_air_notifications FOR SELECT
   USING (auth.uid() = user_id);
+
+-- ========================================================
+-- v2.12.0 — Specials (Trakt season 0)
+-- ========================================================
+
+-- Per-episode choice whether a watched special counts toward statistics.
+-- Only meaningful for season 0 episodes; regular episodes always count.
+ALTER TABLE user_episodes ADD COLUMN IF NOT EXISTS count_in_stats boolean NOT NULL DEFAULT false;
+
+-- Set once a show's seasons were saved with specials included, so shows
+-- imported before v2.12.0 get their season 0 backfilled on first open.
+ALTER TABLE shows ADD COLUMN IF NOT EXISTS specials_synced boolean NOT NULL DEFAULT false;

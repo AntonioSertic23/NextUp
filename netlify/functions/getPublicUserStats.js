@@ -88,6 +88,7 @@ export async function handler(event) {
               id,
               user_episodes (
                 watched_at,
+                count_in_stats,
                 user_id
               )
             )
@@ -120,6 +121,7 @@ export async function handler(event) {
                   ...ep,
                   watched_at: ue?.watched_at ?? null,
                   watched: !!ue,
+                  count_in_stats: !!ue?.count_in_stats,
                 };
               },
             ),

@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.12.0] — December 2026
+
+### Added
+
+- **Specials** — bonus episodes (Trakt season 0) are now imported for every show and listed at the bottom of the show page under *Specials*. They can be marked as watched and sync to Trakt like any episode
+- **Count in stats** — each watched special has a toggle to include it in statistics (off by default). Specials never affect show progress, Next Up, Upcoming or Tonight
+
+### Changed
+
+- Shows imported before 2.12.0 fetch their specials once, the first time the show page is opened
+- Database: `user_episodes.count_in_stats` and `shows.specials_synced` (run the v2.12.0 section of `db/migration.sql`)
+
+---
+
 ## [2.11.0] — November 2026
 
 ### Added

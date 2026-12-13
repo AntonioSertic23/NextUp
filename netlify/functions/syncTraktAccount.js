@@ -211,7 +211,7 @@ async function syncSingleShow(entry, index, total, traktToken, listId, userId) {
     const [showRes, seasonsRes] = await Promise.all([
       fetch(`${TRAKT_BASE_URL}/shows/${showIdParam}?extended=full`, { headers }),
       fetch(
-        `${TRAKT_BASE_URL}/shows/${showIdParam}/seasons?extended=full,episodes,images&specials=false&count_specials=false`,
+        `${TRAKT_BASE_URL}/shows/${showIdParam}/seasons?extended=full,episodes,images&specials=true&count_specials=false`,
         { headers },
       ),
     ]);

@@ -23,6 +23,15 @@ import { showToast, toastError } from "./toast.js";
  * @param {boolean} watched - Whether the episode is marked as watched.
  */
 export function updateMarkButton(markBtn, watched) {
+  if (!markBtn) return;
+  if (!watched) {
+    // Unmarking deletes the user_episodes row, so a special's
+    // "count in stats" choice resets with it.
+    const chip = markBtn
+      .closest(".episode")
+      ?.querySelector(".special-count-chip");
+    if (chip) setSpecialChipState(chip, false);
+  }
   if (watched) {
     markBtn.classList.remove("mark-watched");
     markBtn.classList.add("unmark-watched");
@@ -36,6 +45,26 @@ export function updateMarkButton(markBtn, watched) {
     markBtn.setAttribute("aria-label", "Mark as watched");
     markBtn.setAttribute("title", "Mark as watched");
   }
+}
+
+/** Selector for an episode row's mark/unmark button. */
+export const EPISODE_MARK_BTN = ".mark-watched, .unmark-watched";
+
+/**
+ * Reflects a special's "count in stats" state on its toggle chip.
+ *
+ * @param {HTMLElement} chip - `.special-count-chip` button.
+ * @param {boolean} on - Whether the special counts in statistics.
+ */
+export function setSpecialChipState(chip, on) {
+  chip.classList.toggle("is-on", on);
+  chip.setAttribute("aria-pressed", on ? "true" : "false");
+  chip.setAttribute(
+    "title",
+    on
+      ? "Counted in statistics — click to exclude"
+      : "Not counted in statistics — click to include",
+  );
 }
 
 /**
@@ -61,7 +90,7 @@ export function updateSeasonProgress(btn, markAsWatched, setAll = false) {
 
     const episodeDivs = season.querySelectorAll(".episode");
     episodeDivs.forEach((epDiv) => {
-      const epBtn = epDiv.querySelector("button");
+      const epBtn = epDiv.querySelector(EPISODE_MARK_BTN);
       updateMarkButton(epBtn, markAsWatched);
     });
   } else {
@@ -159,7 +188,7 @@ export function attachEpisodeInfoHandler(element, episode) {
 
     const updateUICallback = async (listShow) => {
       if (episode) {
-        const markButton = element.querySelector("button");
+        const markButton = element.querySelector(EPISODE_MARK_BTN);
         const nowWatched = !episodeData.watched_at;
         updateSeasonProgress(markButton, nowWatched);
         episodeData.watched_at = nowWatched

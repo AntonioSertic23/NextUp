@@ -13,6 +13,7 @@ import {
 import { traktImageColumns, traktImagePath } from "../netlify/lib/traktImages.js";
 import { planEpisodeWrites } from "../netlify/lib/episodeWrites.js";
 import { showStatusGroup, showStatusLabel } from "../src/utils/showStatus.js";
+import { calculateStatistics } from "../src/utils/stats.js";
 
 describe("traktImagePath", () => {
   it("reads a host path from a list and strips the scheme", () => {
@@ -402,5 +403,60 @@ describe("resolveBingeEpisodeIds", () => {
       resolveBingeEpisodeIds(episodes, { mode: "season", seasonNumber: 2 }),
       ["4"],
     );
+  });
+});
+
+describe("calculateStatistics specials", () => {
+  const ep = (id, watched, extra = {}) => ({
+    id,
+    watched,
+    watched_at: watched ? "2026-12-01T20:00:00Z" : null,
+    ...extra,
+  });
+  const show = (specialCounted) => ({
+    title: "Doctor Who",
+    runtime: 45,
+    network: "BBC One",
+    genres: "drama",
+    seasons: [
+      {
+        season_number: 0,
+        title: "Specials",
+        episodes: [
+          ep("s1", true, { count_in_stats: specialCounted }),
+          ep("s2", false),
+        ],
+      },
+      {
+        season_number: 1,
+        title: "Season 1",
+        episodes: [ep("e1", true), ep("e2", false)],
+      },
+    ],
+  });
+
+  it("ignores a watched special that is not opted in", () => {
+    const withSpecial = calculateStatistics([show(false)]);
+    const noSpecials = calculateStatistics([
+      { ...show(false), seasons: show(false).seasons.slice(1) },
+    ]);
+    assert.deepEqual(withSpecial, noSpecials);
+    assert.equal(withSpecial.totalEpisodes, 1);
+  });
+
+  it("counts an opted-in special without changing seasons or completion", () => {
+    const stats = calculateStatistics([show(true)]);
+    assert.equal(stats.totalEpisodes, 2);
+    assert.equal(stats.totalMinutes, 90);
+    assert.equal(stats.totalSeasons, 1);
+    assert.equal(stats.completedShows, 0);
+  });
+
+  it("a finished show stays completed with an unwatched special", () => {
+    const s = show(true);
+    s.seasons[1].episodes = [ep("e1", true), ep("e2", true)];
+    const stats = calculateStatistics([s]);
+    assert.equal(stats.completedShows, 1);
+    assert.equal(stats.totalEpisodes, 3);
   });
 });

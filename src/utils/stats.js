@@ -51,6 +51,10 @@ export function formatTimeBreakdown(time) {
   return `${parts.join(" ")} and ${lastPart}`;
 }
 
+function isWatchedEpisode(ep) {
+  return !!ep.watched || (ep.plays != null && ep.plays > 0) || !!ep.completed;
+}
+
 /**
  * Calculates statistics from collection data.
  * @param {Array} shows - Array of show objects with seasons and episodes
@@ -81,10 +85,31 @@ export function calculateStatistics(shows) {
       return true;
     });
 
+    // Specials (season 0) count only when the user opted in per episode,
+    // and never toward a season count or show completion.
+    const specialSeasons = seasons.filter((s) => s?.season_number === 0);
+
     let showEpisodes = 0;
+    let showRegularEpisodes = 0;
     let showTotalEpisodes = 0;
     let showSeasons = 0;
     let hasWatchedEpisodes = false;
+
+    const recordWatched = (ep) => {
+      totalEpisodes += 1;
+      showEpisodes += 1;
+      totalMinutes += runtime;
+      hasWatchedEpisodes = true;
+
+      if (ep.watched_at) {
+        const date = new Date(ep.watched_at);
+        if (!isNaN(date.getTime())) {
+          dayOfWeekCounts[date.getDay()] += 1;
+          const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+          monthlyActivity[monthKey] = (monthlyActivity[monthKey] || 0) + 1;
+        }
+      }
+    };
 
     effectiveSeasons.forEach((season) => {
       const episodes = Array.isArray(season.episodes) ? season.episodes : [];
@@ -92,24 +117,10 @@ export function calculateStatistics(shows) {
 
       episodes.forEach((ep) => {
         showTotalEpisodes += 1;
-        const isWatched =
-          !!ep.watched || (ep.plays != null && ep.plays > 0) || !!ep.completed;
-        if (isWatched) {
-          totalEpisodes += 1;
-          showEpisodes += 1;
-          totalMinutes += runtime;
+        if (isWatchedEpisode(ep)) {
+          recordWatched(ep);
+          showRegularEpisodes += 1;
           seasonHasWatched = true;
-          hasWatchedEpisodes = true;
-
-          if (ep.watched_at) {
-            const date = new Date(ep.watched_at);
-            if (!isNaN(date.getTime())) {
-              dayOfWeekCounts[date.getDay()] += 1;
-              const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-              monthlyActivity[monthKey] =
-                (monthlyActivity[monthKey] || 0) + 1;
-            }
-          }
         }
       });
 
@@ -118,11 +129,18 @@ export function calculateStatistics(shows) {
       }
     });
 
+    specialSeasons.forEach((season) => {
+      const episodes = Array.isArray(season.episodes) ? season.episodes : [];
+      episodes.forEach((ep) => {
+        if (ep.count_in_stats && isWatchedEpisode(ep)) recordWatched(ep);
+      });
+    });
+
     if (hasWatchedEpisodes) {
       totalShows += 1;
       totalSeasons += showSeasons;
 
-      if (showEpisodes >= showTotalEpisodes && showTotalEpisodes > 0) {
+      if (showRegularEpisodes >= showTotalEpisodes && showTotalEpisodes > 0) {
         completedShows += 1;
       }
 

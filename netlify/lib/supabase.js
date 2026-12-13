@@ -290,14 +290,18 @@ export async function saveTraktUserEpisodes(traktSeasons, showId, userId) {
  * 2. Map season trakt_id → DB id
  * 3. Batch-upsert all episodes with correct season_id foreign keys
  *
- * @param {Array} seasons - Season objects from Trakt API
+ * Season 0 (Trakt "Specials") is stored too. Specials never count toward
+ * progress / Next Up (see episodeProgress.js); they only count in
+ * statistics when the user opts in per episode (user_episodes.count_in_stats).
+ *
+ * @param {Array} seasons - Season objects from Trakt API (fetched with specials=true)
  * @param {string} showId - Supabase show UUID
  */
 export async function saveShowSeasonsAndEpisodes(seasons, showId) {
   if (!seasons?.length) return;
 
   const seasonRows = seasons
-    .filter((s) => s.ids?.trakt && (s.number ?? 0) > 0)
+    .filter((s) => s.ids?.trakt && Number.isFinite(s.number) && s.number >= 0)
     .map((season) => ({
       tmdb_id: season.ids?.tmdb ?? null,
       tvdb_id: season.ids?.tvdb ?? null,
@@ -318,7 +322,10 @@ export async function saveShowSeasonsAndEpisodes(seasons, showId) {
       first_aired: season.first_aired ?? null,
     }));
 
-  if (!seasonRows.length) return;
+  if (!seasonRows.length) {
+    await markSpecialsSynced(showId);
+    return;
+  }
 
   const { data: savedSeasons, error: seasonError } = await SUPABASE.from(
     "seasons",
@@ -336,7 +343,7 @@ export async function saveShowSeasonsAndEpisodes(seasons, showId) {
 
   const episodeRows = [];
   for (const season of seasons) {
-    if ((season.number ?? 0) <= 0) continue;
+    if (!Number.isFinite(season.number) || season.number < 0) continue;
     const seasonId = seasonIdMap.get(season.ids?.trakt);
     if (!seasonId || !season.episodes?.length) continue;
 
@@ -367,7 +374,10 @@ export async function saveShowSeasonsAndEpisodes(seasons, showId) {
     }
   }
 
-  if (!episodeRows.length) return;
+  if (!episodeRows.length) {
+    await markSpecialsSynced(showId);
+    return;
+  }
 
   const { data: existing, error: existingError } = await SUPABASE.from(
     "episodes",
@@ -385,6 +395,22 @@ export async function saveShowSeasonsAndEpisodes(seasons, showId) {
   // inserting rows that may reuse a trakt id those rows are giving up.
   await upsertEpisodeChunks(retargets, "id");
   await upsertEpisodeChunks(upserts, "trakt_id");
+  await markSpecialsSynced(showId);
+}
+
+/**
+ * Records that the show's seasons were saved with specials included, so
+ * getShowDetails does not backfill season 0 again.
+ *
+ * @param {string} showId - Supabase show UUID
+ */
+export async function markSpecialsSynced(showId) {
+  const { error } = await SUPABASE.from("shows")
+    .update({ specials_synced: true })
+    .eq("id", showId);
+  if (error) {
+    console.error("markSpecialsSynced failed:", showId, error.message);
+  }
 }
 
 const EPISODE_UPSERT_CHUNK = 100;
@@ -433,7 +459,8 @@ export async function getShowWithSeasonsAndEpisodes(userId, traktIdentifier) {
       runtime,
       network,
       image_poster,
-      image_fanart
+      image_fanart,
+      specials_synced
     `;
 
     const SEASON_SELECT = "id, show_id, season_number, title, episode_count";
@@ -483,7 +510,7 @@ export async function getShowWithSeasonsAndEpisodes(userId, traktIdentifier) {
         .order("season_number", { ascending: true })
         .order("episode_number", { ascending: true }),
       SUPABASE.from("user_episodes")
-        .select("episode_id, watched_at, episodes!inner(id)")
+        .select("episode_id, watched_at, count_in_stats, episodes!inner(id)")
         .eq("user_id", userId)
         .eq("episodes.show_id", show.id),
       getDefaultListId(userId),
@@ -516,17 +543,21 @@ export async function getShowWithSeasonsAndEpisodes(userId, traktIdentifier) {
     }
 
     const watchedMap = new Map(
-      watchedData.map((row) => [row.episode_id, row.watched_at ?? null]),
+      watchedData.map((row) => [row.episode_id, row]),
     );
 
     const seasonsWithEpisodes = seasons.map((season) => ({
       ...season,
       episodes: episodes
         .filter((ep) => ep.season_id === season.id)
-        .map((episode) => ({
-          ...episode,
-          watched_at: watchedMap.get(episode.id) ?? null,
-        })),
+        .map((episode) => {
+          const watched = watchedMap.get(episode.id);
+          return {
+            ...episode,
+            watched_at: watched?.watched_at ?? null,
+            count_in_stats: !!watched?.count_in_stats,
+          };
+        }),
     }));
 
     let in_collection = false;

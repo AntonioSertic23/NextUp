@@ -40,7 +40,8 @@ export async function getStatsData(listIdParam) {
             episodes (
               id,
               user_episodes (
-                watched_at
+                watched_at,
+                count_in_stats
               )
             )
           )
@@ -66,6 +67,7 @@ export async function getStatsData(listIdParam) {
                 ...ep,
                 watched_at: user_episodes?.[0]?.watched_at ?? null,
                 watched: !!user_episodes?.length,
+                count_in_stats: !!user_episodes?.[0]?.count_in_stats,
               }),
             ),
           })),

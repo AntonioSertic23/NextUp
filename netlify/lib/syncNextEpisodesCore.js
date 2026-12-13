@@ -80,12 +80,12 @@ async function processShow(show, results) {
     let seasons;
     try {
       seasons = await fetchTraktJson(
-        `${TRAKT_BASE_URL}/shows/${path}/seasons?extended=full,episodes,images&specials=false&count_specials=false`,
+        `${TRAKT_BASE_URL}/shows/${path}/seasons?extended=full,episodes,images&specials=true&count_specials=false`,
       );
     } catch (err) {
       if (show.slug_id) {
         seasons = await fetchTraktJson(
-          `${TRAKT_BASE_URL}/shows/${encodeURIComponent(show.slug_id)}/seasons?extended=full,episodes,images&specials=false&count_specials=false`,
+          `${TRAKT_BASE_URL}/shows/${encodeURIComponent(show.slug_id)}/seasons?extended=full,episodes,images&specials=true&count_specials=false`,
         );
       } else {
         throw err;

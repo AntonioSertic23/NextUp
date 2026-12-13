@@ -69,7 +69,16 @@ export async function handler(event) {
   try {
     const result = await getShowWithSeasonsAndEpisodes(userId, traktIdentifier);
 
-    if (result) return { statusCode: 200, body: JSON.stringify(result) };
+    if (result) {
+      // Shows saved before specials were imported: fetch season 0 once.
+      if (!result.specials_synced) {
+        const refreshed = await backfillSpecials(userId, result);
+        if (refreshed) {
+          return { statusCode: 200, body: JSON.stringify(refreshed) };
+        }
+      }
+      return { statusCode: 200, body: JSON.stringify(result) };
+    }
   } catch (err) {
     return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
@@ -102,7 +111,7 @@ export async function handler(event) {
       // `extended=full,episodes,images` is needed so episodes include
       // `first_aired`, `overview`, `runtime` etc.
       fetch(
-        `${TRAKT_BASE_URL}/shows/${encodedId}/seasons?extended=full,episodes,images&specials=false&count_specials=false`,
+        `${TRAKT_BASE_URL}/shows/${encodedId}/seasons?extended=full,episodes,images&specials=true&count_specials=false`,
         { headers },
       ),
     ]);
@@ -174,5 +183,47 @@ export async function handler(event) {
         code: reconnect ? "TRAKT_RECONNECT_REQUIRED" : "SHOW_LOAD_FAILED",
       }),
     };
+  }
+}
+
+/**
+ * Re-saves a cached show's seasons from Trakt with specials included, then
+ * reloads it. Failures are non-fatal: the caller keeps the cached show and
+ * `specials_synced` stays false, so the next open tries again.
+ *
+ * @param {string} userId - Supabase user UUID
+ * @param {Object} show - Show loaded by getShowWithSeasonsAndEpisodes
+ * @returns {Promise<Object|null>} Reloaded show, or null if the backfill failed
+ */
+async function backfillSpecials(userId, show) {
+  try {
+    let traktToken;
+    try {
+      traktToken = await getValidTraktToken(userId);
+    } catch {
+      // Public seasons endpoint works with the client id alone.
+    }
+
+    const traktId = encodeURIComponent(String(show.trakt_id ?? show.slug_id));
+    const res = await fetch(
+      `${TRAKT_BASE_URL}/shows/${traktId}/seasons?extended=full,episodes,images&specials=true&count_specials=false`,
+      { headers: getTraktHeaders(traktToken) },
+    );
+    if (!res.ok) {
+      console.warn(
+        `[getShowDetails] specials backfill for "${show.title}" failed: ${res.status}`,
+      );
+      return null;
+    }
+
+    const seasons = await res.json();
+    await saveShowSeasonsAndEpisodes(seasons, show.id);
+    return await getShowWithSeasonsAndEpisodes(userId, show.slug_id ?? show.trakt_id);
+  } catch (err) {
+    console.warn(
+      `[getShowDetails] specials backfill for "${show.title}" failed:`,
+      err.message,
+    );
+    return null;
   }
 }
